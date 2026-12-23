@@ -57,7 +57,7 @@ bash install.sh
 | `tools/prep.py` | Makes `samples.bin` and `src/zones.h` from the original recordings |
 | `tests/` | Plays every key and checks pitch, noise and level; opens the panel in a Mac window and clicks through it |
 
-GitHub Actions builds the plugin and runs these tests plus Steinberg's validator on a Mac for each push. Pushing a tag such as `v1.1.0` makes a release.
+GitHub Actions builds the plugin and runs these tests plus Steinberg's validator for each push, on Apple silicon (macOS 26) and Intel (macOS 15 and 26). Pushing a tag such as `v1.1.0` makes a release.
 
 ## Known limits
 
