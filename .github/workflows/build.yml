@@ -8,23 +8,21 @@ permissions:
   contents: write
 jobs:
   mac:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]   # Apple silicon and Intel
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: ./build-mac.sh
-      - name: Audio check (Apple silicon)
+      - name: Audio check
         run: |
           python3 -m venv venv && ./venv/bin/pip -q install numpy
           clang++ -std=c++17 -O2 -w -DRELEASE=1 -Ibuild/vst3sdk tests/host.cpp -o build/host
           ./venv/bin/python tests/check_audio.py build/host build/Slidewinder.vst3/Contents/MacOS/Slidewinder
-      - name: Audio check (Intel, through Rosetta)
-        continue-on-error: true
-        run: |
-          softwareupdate --install-rosetta --agree-to-license >/dev/null 2>&1 || true
-          clang++ -arch x86_64 -std=c++17 -O2 -w -DRELEASE=1 -Ibuild/vst3sdk tests/host.cpp -o build/host_x86
-          ./venv/bin/python tests/check_audio.py build/host_x86 build/Slidewinder.vst3/Contents/MacOS/Slidewinder
       - name: Window check
         run: |
           clang++ -std=c++17 -fobjc-arc -w -DRELEASE=1 -Ibuild/vst3sdk tests/check_window.mm -framework Cocoa -framework WebKit -o build/check_window
@@ -46,13 +44,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: slidewinder
+          name: slidewinder-${{ matrix.os }}
           path: |
             pkg/*.zip
             build/window-*.png
             build/validator.txt
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') && matrix.os == 'macos-26'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" pkg/Slidewinder-VST3-macOS.zip docs/demo.mp3 --title "Slidewinder $GITHUB_REF_NAME" --notes-file docs/release-notes.md
