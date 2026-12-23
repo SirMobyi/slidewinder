@@ -23,7 +23,7 @@ A harmonica instrument for Ableton Live and other VST3 hosts on macOS. It plays 
 
 Needs macOS 11 or later, Apple silicon or Intel.
 
-1. Download `Slidewinder-VST3-macOS.zip` from Releases and unzip it.
+1. Download [Slidewinder-VST3-macOS.zip](download/Slidewinder-VST3-macOS.zip) and unzip it.
 2. Open Terminal, type `bash ` with a space after it, drag `install.sh` in and press Return.
 3. In Live, open Settings > Plug-Ins, turn on the VST3 system folder and rescan.
 4. Drag Slidewinder from Plug-Ins onto a MIDI track.
@@ -55,6 +55,7 @@ bash install.sh
 | `src/gui_mac.cpp`, `src/ui.html` | Panel, an HTML page in a native web view |
 | `assets/` | Trimmed and looped samples, panel artwork |
 | `tools/prep.py` | Makes `samples.bin` and `src/zones.h` from the original recordings |
+| `download/` | The built plugin, from the last tested build |
 | `tests/` | Plays every key and checks pitch, noise and level; opens the panel in a Mac window and clicks through it |
 
 GitHub Actions builds the plugin and runs these tests plus Steinberg's validator for each push, on Apple silicon (macOS 26) and Intel (macOS 15 and 26). Pushing a tag such as `v1.1.0` makes a release.
