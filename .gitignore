@@ -1,0 +1,5 @@
+build/
+pkg/
+venv/
+__pycache__/
+.DS_Store
