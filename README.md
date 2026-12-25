@@ -11,9 +11,13 @@ A harmonica instrument for Ableton Live and other VST3 hosts on macOS. It plays 
 - **Two harps.** A Hohner Super 64 chromatic and a Hohner Special 20 blues harp, each with a softer and an accented set of recordings.
 - **A panel that shows the harmonica.** Click any blow or draw note. Holes light up when MIDI plays, and sharps push the slide in.
 - **A working slide.** It raises everything you hold by a semitone. Automate it for trills. Hole 12 draw goes to D, as on a real chromatic.
+- **Raga mode.** 31 ragas and scales with any Sa. The panel dims notes outside the raga and shows the ascent and descent. *Snap* moves wrong notes to the nearest right one. *White keys* lets the white keys walk up the raga.
+- **Sargam note names.** `S r R g G M m P d D n N`, or C D E.
 - **Player controls.** Attack, release, air, scoop, hand cup, vibrato depth and rate, double reed.
 - **Amp and space.** Mic drive, tempo-synced echo, room.
 - **11 presets.**
+
+![Raga mode: Hindolam with Sa on D, notes outside the raga dimmed](docs/raga.png)
 
 | Slide in | Presets |
 |---|---|
@@ -39,6 +43,8 @@ The plugin has no Apple developer signature. The script copies it to `~/Library/
 | Mod wheel | More vibrato |
 | Pitch bend | 2 semitones either way |
 | Sustain pedal | Holds notes |
+| Snap | MIDI and clicks land on the nearest note of the raga. The slide still adds a semitone on top |
+| White keys | Middle C is Sa, each white key is the next note of the raga |
 | Legato button | One note at a time, overlapping notes connect |
 
 ## Build
@@ -54,6 +60,7 @@ bash install.sh
 | `src/plugin.cpp` | VST3 layer |
 | `src/gui_mac.cpp`, `src/ui.html` | Panel, an HTML page in a native web view |
 | `assets/` | Trimmed and looped samples, panel artwork |
+| `tools/ragas.py` | The raga list. Edit it to add your own |
 | `tools/prep.py` | Makes `samples.bin` and `src/zones.h` from the original recordings |
 | `download/` | The built plugin, from the last tested build |
 | `tests/` | Plays every key and checks pitch, noise and level; opens the panel in a Mac window and clicks through it |
@@ -62,6 +69,8 @@ GitHub Actions builds the plugin and runs these tests plus Steinberg's validator
 
 ## Known limits
 
+- Ragas use equal-tempered notes. Shruti and gamaka are up to you: use Scoop, pitch bend and vibrato.
+- *Snap* uses every note of a raga in both directions. It does not enforce phrases or a different ascent and descent.
 - macOS only, VST3 only.
 - One recording per note and dynamic. Repeats vary slightly in pitch, level and start point.
 - The blues harp borrows the chromatic's recordings below its own lowest note.

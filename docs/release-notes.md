@@ -1,1 +1,1 @@
-Fixes the blues harp, which played noise in the first Mac build. Also smoother loops, gentler mic drive, sample-accurate automation, small variation between repeated notes, no clicks past 16 notes, and the correct D on hole 12 with the slide in.
+1.2.0 adds raga mode (31 ragas and scales, any Sa, snap and white-key play) and sargam note names. Sets saved with 1.1 load unchanged.

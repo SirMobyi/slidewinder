@@ -11,7 +11,7 @@ static const float PI2=6.28318530718f;
 static inline float clampf(float x,float a,float b){return x<a?a:x>b?b:x;}
 struct Sinc{float t[257][16];Sinc(){for(int p=0;p<=256;p++){double s=0;for(int k=0;k<16;k++){double x=(k-7)-p/256.0,w=.5+.5*cos(M_PI*x/8.0);if(fabs(x)>=8)w=0;double v=(fabs(x)<1e-9?1:sin(M_PI*x*.96)/(M_PI*x*.96))*w;t[p][k]=(float)v;s+=v;}for(int k=0;k<16;k++)t[p][k]/=(float)s;}}};
 static const Sinc SINC;
-struct Voice{const Zone*z=nullptr;double pos=0,pos2=0;int key=-1;float note=0,vel=0,env=0,lp=0,lp2=0,scoop=0,age=0,gain=0,hp=0,nl=0;bool gate=false,held=false,fast=false;int stamp=0;};
+struct Voice{const Zone*z=nullptr;double pos=0,pos2=0;int key=-1;float note=0,vel=0,env=0,lp=0,lp2=0,scoop=0,age=0,gain=0,hp=0,nl=0;bool gate=false,held=false,fast=false;int stamp=0,out=0;};
 struct Reverb{static const int NC=8,NA=4;float cb[2][NC][2200*3],ab[2][NA][700*3],cl[2][NC];int cn[2][NC],an[2][NA],ci[2][NC],ai[2][NA];
  void init(float sr){static const int c[8]={1116,1188,1277,1356,1422,1491,1557,1617},a[4]={556,441,341,225};memset(this,0,sizeof *this);float k=clampf(sr/44100.f,.2f,4.f);
   for(int s=0;s<2;s++){for(int i=0;i<NC;i++){int n=(int)((c[i]+s*23)*k);cn[s][i]=n<6600?n:6599;}for(int i=0;i<NA;i++){int n=(int)((a[i]+s*23)*k);an[s][i]=n<2100?n:2099;}}}
@@ -26,27 +26,34 @@ public:
  Engine(){for(int i=0;i<P_COUNT;i++)p[i]=PI[i].def;for(auto&l:lit)l=0;setRate(44100);}
  void setRate(double r){sr=(float)r;rv.init(sr);reset();}
  void reset(){for(auto&v:V)v=Voice();memset(dl,0,sizeof dl);rv.init(sr);nheld=0;for(auto&l:lit)l=0;for(int i=0;i<P_COUNT;i++)s[i]=p[i];slideSm=s[P_SLIDE];lfo=0;lfoIn=0;di=0;for(auto&f:F)f=SVF();dT=.375f*sr;level=0;}
- void noteOn(int k,float vel){if(k<0||k>127)return;if(vel<=0){noteOff(k);return;}
+ // Keys 0 to 127 come from MIDI, 128 to 255 from the panel, so a click never cuts a sequenced note.
+ int mapKey(int k){bool ui=k>=128;int n=k&127,mode=(int)(p[P_KEYS]*2+.5f),sa=(int)(p[P_SA]*11+.5f);unsigned m=SCALE[(int)(p[P_SCALE]*(NSCALE-1)+.5f)];if(!mode||m==0xFFF)return n;
+  auto in=[&](int x){return (m>>(((x-sa)%12+12)%12))&1;};
+  if(mode==2&&!ui){static const int8_t W[12]={0,0,1,1,2,3,3,4,4,5,5,6};int deg[12],c=0;for(int i=0;i<12;i++)if((m>>i)&1)deg[c++]=i;   // white keys walk up the raga, middle C is Sa
+   int w=(n/12-5)*7+W[n%12],o=w>=0?w/c:-((-w+c-1)/c);n=60+(sa>6?sa-12:sa)+o*12+deg[w-o*c];while(n<36)n+=12;while(n>100)n-=12;return n;}
+  for(int d=0;d<7;d++){if(in(n-d))return n-d;if(in(n+d))return n+d;}return n;}
+ void noteOn(int k,float vel){if(k<0||k>255)return;if(vel<=0){noteOff(k);return;}
   bool leg=p[P_LEGATO]>.5f;bool prev=leg&&nheld>0;
-  drop(k);if(nheld<128)held[nheld++]=k;hv[k]=vel;
+  drop(k);if(nheld<256)held[nheld++]=k;hv[k]=vel;
   bool any=false;for(auto&v:V)any|=v.z&&v.gate;if(!any){lfo=0;lfoIn=0;}
   if(leg)for(auto&v:V)if(v.z&&(v.gate||v.held)){v.gate=v.held=false;v.fast=true;}
   for(auto&v:V)if(v.z&&v.key==k&&(v.gate||v.held)){v.gate=v.held=false;v.fast=true;}
-  start(k,vel,prev);lit[k]=1;}
- void noteOff(int k){if(k<0||k>127)return;drop(k);bool ped=p[P_SUSTAIN]>.5f;
-  for(auto&v:V)if(v.z&&v.key==k&&v.gate){if(ped)v.held=true;else lit[k]=0;v.gate=false;
-   if(p[P_LEGATO]>.5f&&nheld>0){v.fast=true;v.held=false;lit[k]=0;int b=held[nheld-1];start(b,hv[b],true);lit[b]=1;break;}}
-  if(!ped)lit[k]=0;}
+  start(k,vel,prev);showLit();}
+ void noteOff(int k){if(k<0||k>255)return;drop(k);bool ped=p[P_SUSTAIN]>.5f;
+  for(auto&v:V)if(v.z&&v.key==k&&v.gate){if(ped)v.held=true;v.gate=false;
+   if(p[P_LEGATO]>.5f&&nheld>0){v.fast=true;v.held=false;int b=held[nheld-1];start(b,hv[b],true);break;}}
+  showLit();}
+ void showLit(){uint8_t t[128]={0};for(auto&v:V)if(v.z&&(v.gate||v.held))t[v.out&127]=1;for(int i=0;i<128;i++)lit[i]=t[i];}
  void render(float*L,float*R,int n){while(n>0){int c=n<32?n:32;block(L,R,c);L+=c;R+=c;n-=c;}}
 private:
- float sr=44100;Voice V[NV];float s[P_COUNT];int held[128],nheld=0,stamp=0;float hv[128];float lfo=0,lfoIn=0,slideSm=0;SVF F[14];Reverb rv;float dl[2][400000];int di=0;float dT=0;float el[2]={0,0};uint32_t rn=12345;float gHands=0,gAmp=1;
+ float sr=44100;Voice V[NV];float s[P_COUNT];int held[256],nheld=0,stamp=0;float hv[256];float lfo=0,lfoIn=0,slideSm=0;SVF F[14];Reverb rv;float dl[2][400000];int di=0;float dT=0;float el[2]={0,0};uint32_t rn=12345;float gHands=0,gAmp=1;
  void drop(int k){int j=0;for(int i=0;i<nheld;i++)if(held[i]!=k)held[j++]=held[i];nheld=j;}
  float rnd(){rn=rn*1664525u+1013904223u;return (int32_t)rn*4.6566e-10f;}
- void start(int k,float vel,bool legato){// past 16 sounding notes, fade the oldest one out instead of cutting it
-  int act=0;Voice*old=nullptr;for(auto&v:V)if(v.z&&!v.fast){act++;if(!old||v.stamp<old->stamp)old=&v;}if(act>=MAXPOLY&&old){if(old->gate||old->held)lit[old->key]=0;old->gate=old->held=false;old->fast=true;}
+ void start(int key,float vel,bool legato){int k=mapKey(key);// past 16 sounding notes, fade the oldest one out instead of cutting it
+  int act=0;Voice*old=nullptr;for(auto&v:V)if(v.z&&!v.fast){act++;if(!old||v.stamp<old->stamp)old=&v;}if(act>=MAXPOLY&&old){old->gate=old->held=false;old->fast=true;}
   Voice*b=&V[0];float bs=1e9f;for(auto&v:V){float q=!v.z?-1:(v.gate?1e6f+v.stamp:v.env*1000+v.stamp*1e-4f);if(q<bs){bs=q;b=&v;}}
   int harp=p[P_HARP]>.5f,lay=vel>.62f;const Zone*z=nullptr;float d=1e9f;for(int i=0;i<NZ;i++)if(ZONES[i].harp==harp&&ZONES[i].layer==lay){float e=fabsf(ZONES[i].root-k)+(ZONES[i].root<k-.5f?.1f:0);if(e<d){d=e;z=&ZONES[i];}}
-  *b=Voice();b->z=z;b->key=k;b->note=(float)k+.03f*rnd();   // a few cents and tenths of a dB of variation, so repeats are not identical
+  *b=Voice();b->z=z;b->key=key;b->out=k;b->note=(float)k+.03f*rnd();   // a few cents and tenths of a dB of variation, so repeats are not identical
   b->vel=vel;b->gate=true;b->stamp=++stamp;b->pos=legato?z->ls+(int)(fabsf(rnd())*.25f*(z->le-z->ls)):(int)(fabsf(rnd())*90);b->pos2=b->pos;b->fast=legato;b->scoop=legato?.12f*p[P_SCOOP]:(float)p[P_SCOOP];
   float hi=clampf((k-72)/28.f,0,1);b->gain=(.3f+.7f*powf(vel,1.4f))*(1-.42f*hi)*(1+.06f*rnd());}
  inline float rd(const Zone*z,double pos){int i=(int)pos;float f=(float)(pos-i)*256;int q=(int)f;f-=q;const float*a=SINC.t[q],*b=SINC.t[q+1];const int16_t*d=slw_samples+z->off;float o=0;int ll=z->le-z->ls;
@@ -55,7 +62,7 @@ private:
  void block(float*L,float*R,int n){
   float dt=n/sr,sm=1-expf(-dt/.02f);for(int i=0;i<P_COUNT;i++){float t=p[i];s[i]+=(t-s[i])*(i==P_BEND?1-expf(-dt/.006f):sm);}
   slideSm+=(p[P_SLIDE]-slideSm)*(1-expf(-dt/.004f));
-  if(p[P_SUSTAIN]<.5f)for(auto&v:V)if(v.held){v.held=false;lit[v.key]=0;}
+  bool ch=false;if(p[P_SUSTAIN]<.5f)for(auto&v:V)if(v.held){v.held=false;ch=true;}if(ch)showLit();
   float rate=3+5*s[P_RATE];lfo+=rate*dt;lfo-=floorf(lfo);lfoIn+=(1-lfoIn)*(1-expf(-dt/.22f));
   float w=.5f-.5f*cosf(PI2*lfo),dep=clampf(s[P_VIB]+s[P_MOD],0,1)*lfoIn;
   float bend=(s[P_BEND]-.5f)*4,pv=.16f*dep*sinf(PI2*lfo);

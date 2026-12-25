@@ -73,8 +73,9 @@ public:
  tresult PLUGIN_API activateBus(MediaType t,BusDirection d,int32 i,TBool)override{return i==0&&getBusCount(t,d)?kResultOk:kInvalidArgument;}
  tresult PLUGIN_API setActive(TBool a)override{if(a)E.reset();return kResultOk;}
  tresult PLUGIN_API setState(IBStream*s)override{if(!s)return kInvalidArgument;char m[4];int32 n=0;uint32_t c=0;if(s->read(m,4,&n)!=kResultOk||n!=4||memcmp(m,"SLW1",4))return kResultFalse;
-  if(s->read(&c,4,&n)!=kResultOk||n!=4||c>256)return kResultFalse;for(uint32_t i=0;i<c;i++){float f;if(s->read(&f,4,&n)!=kResultOk||n!=4)return kResultFalse;if(i<P_MOD)E.p[i]=a01(f);}return kResultOk;}
- tresult PLUGIN_API getState(IBStream*s)override{if(!s)return kInvalidArgument;uint32_t c=P_MOD;s->write((void*)"SLW1",4);s->write(&c,4);for(uint32_t i=0;i<c;i++){float f=E.p[i];s->write(&f,4);}return kResultOk;}
+  if(s->read(&c,4,&n)!=kResultOk||n!=4||c>256)return kResultFalse;for(uint32_t i=0;i<c;i++){float f;if(s->read(&f,4,&n)!=kResultOk||n!=4)return kResultFalse;if(P_SAVED(i))E.p[i]=a01(f);}
+  for(int i=c;i<P_COUNT;i++)if(P_SAVED(i))E.p[i]=PI[i].def;return kResultOk;}   // a set saved by an older version
+ tresult PLUGIN_API getState(IBStream*s)override{if(!s)return kInvalidArgument;uint32_t c=P_COUNT;s->write((void*)"SLW1",4);s->write(&c,4);for(uint32_t i=0;i<c;i++){float f=E.p[i];s->write(&f,4);}return kResultOk;}
  // processor
  tresult PLUGIN_API setBusArrangements(SpeakerArrangement*,int32 ni,SpeakerArrangement*o,int32 no)override{return ni==0&&no==1&&o&&o[0]==SpeakerArr::kStereo?kResultTrue:kResultFalse;}
  tresult PLUGIN_API getBusArrangement(BusDirection d,int32 i,SpeakerArrangement&a)override{if(d!=kOutput||i)return kInvalidArgument;a=SpeakerArr::kStereo;return kResultOk;}
@@ -106,11 +107,12 @@ public:
  tresult PLUGIN_API getParameterInfo(int32 i,ParameterInfo&o)override{if(i<0||i>=P_COUNT)return kInvalidArgument;memset(&o,0,sizeof o);o.id=i;u16(o.title,PI[i].name);u16(o.shortTitle,PI[i].name);u16(o.units,PI[i].unit);o.stepCount=PI[i].steps;o.defaultNormalizedValue=PI[i].def;o.unitId=0;
   o.flags=PI[i].hidden?(int32)ParameterInfo::kIsHidden:(int32)ParameterInfo::kCanAutomate;return kResultOk;}
  tresult PLUGIN_API getParamStringByValue(ParamID i,ParamValue v,String128 s)override{if(i>=P_COUNT)return kInvalidArgument;char b[64];double x=a01(v);
-  if(i==P_HARP)snprintf(b,64,"%s",x>.5?"Blues":"Chromatic");else if(PI[i].steps)snprintf(b,64,"%s",x>.5?(i==P_SLIDE?"In":"On"):(i==P_SLIDE?"Out":"Off"));
+  static const char*SA[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"},*KM[]={"Free","Snap","White keys"};
+  if(i==P_HARP)snprintf(b,64,"%s",x>.5?"Blues":"Chromatic");else if(i==P_SCALE)snprintf(b,64,"%s",SCALE_NAME[(int)(x*(NSCALE-1)+.5)]);else if(i==P_SA)snprintf(b,64,"%s",SA[(int)(x*11+.5)]);else if(i==P_KEYS)snprintf(b,64,"%s",KM[(int)(x*2+.5)]);else if(i==P_LABELS)snprintf(b,64,"%s",x>.5?"Sargam":"C D E");else if(PI[i].steps)snprintf(b,64,"%s",x>.5?(i==P_SLIDE?"In":"On"):(i==P_SLIDE?"Out":"Off"));
   else if(i==P_ATTACK)snprintf(b,64,"%.0f",1.5+350*x*x);else if(i==P_RELEASE)snprintf(b,64,"%.0f",12+550*x*x);else if(i==P_RATE)snprintf(b,64,"%.1f",3+5*x);
   else if(i==P_VOLUME){if(x<.002)snprintf(b,64,"-inf");else snprintf(b,64,"%.1f",-45+48*x*(2-x));}else snprintf(b,64,"%.0f",x*100);u16(s,b);return kResultOk;}
  tresult PLUGIN_API getParamValueByString(ParamID i,TChar*s,ParamValue&v)override{if(i>=P_COUNT||!s)return kInvalidArgument;char b[64];int k=0;for(;s[k]&&k<63;k++)b[k]=(char)s[k];b[k]=0;
-  if(i==P_HARP){v=b[0]=='B'||b[0]=='b';return kResultOk;}if(PI[i].steps){v=!strcmp(b,"On")||!strcmp(b,"In")||!strcmp(b,"1");return kResultOk;}
+  if(i==P_HARP){v=b[0]=='B'||b[0]=='b';return kResultOk;}if(PI[i].steps>1||i==P_LABELS){for(int q=0;q<=PI[i].steps;q++){String128 t;getParamStringByValue(i,(double)q/PI[i].steps,t);int z=0;for(;t[z]&&(char)t[z]==b[z];z++);if(!t[z]&&!b[z]){v=(double)q/PI[i].steps;return kResultOk;}}return kResultFalse;}if(PI[i].steps){v=!strcmp(b,"On")||!strcmp(b,"In")||!strcmp(b,"1");return kResultOk;}
   double x=atof(b);if(i==P_ATTACK)x=sqrt(fmax(0,(x-1.5)/350));else if(i==P_RELEASE)x=sqrt(fmax(0,(x-12)/550));else if(i==P_RATE)x=(x-3)/5;else if(i==P_VOLUME)x=b[0]=='-'&&b[1]=='i'?0:1-sqrt(fmax(0,1-(x+45)/48));else x/=100;v=a01(x);return kResultOk;}
  ParamValue PLUGIN_API normalizedParamToPlain(ParamID,ParamValue v)override{return v;}
  ParamValue PLUGIN_API plainParamToNormalized(ParamID,ParamValue v)override{return v;}
@@ -128,18 +130,18 @@ void View::msg(const char*m){int i=0,v=0;float f=0;
  switch(m[0]){
  case'p':{char b[1400];int n=snprintf(b,sizeof b,"S([");for(int k=0;k<P_COUNT;k++)n+=snprintf(b+n,sizeof b-n,"%s%d.%05d",k?",":"",(int)pl->E.p[k].load(),(int)((pl->E.p[k].load()-(int)pl->E.p[k].load())*100000+.5f)%100000);
   n+=snprintf(b+n,sizeof b-n,"],[");int c=0;for(int k=0;k<128;k++)if(pl->E.lit[k])n+=snprintf(b+n,sizeof b-n,"%s%d",c++?",":"",k);int lv=(int)(pl->E.level*100);snprintf(b+n,sizeof b-n,"],%d.%02d)",lv/100,lv%100);if(gui)gui_eval(gui,b);break;}
- case'b':if(sscanf(m+1,"%d",&i)==1&&i>=0&&i<P_MOD)pl->begin(i);break;
- case'e':if(sscanf(m+1,"%d",&i)==1&&i>=0&&i<P_MOD)pl->end(i);break;
- case's':{const char*sp=m+1;char*e;i=(int)strtol(sp,&e,10);long w=strtol(e,&e,10);f=(float)w;if(*e=='.'){float d=.1f;for(e++;*e>='0'&&*e<='9';e++,d*=.1f)f+=(*e-'0')*d;}if(i>=0&&i<P_MOD)pl->edit(i,f);break;} // locale-proof
- case'n':if(sscanf(m+1,"%d %d",&i,&v)==2&&i>=0&&i<128&&v>0&&v<128){pl->push(i,v);pl->uiNote=i;}break;
- case'f':if(sscanf(m+1,"%d",&i)==1&&i>=0&&i<128){pl->push(i,0);if(pl->uiNote==i)pl->uiNote=-1;}break;}}
+ case'b':if(sscanf(m+1,"%d",&i)==1&&i>=0&&P_SAVED(i))pl->begin(i);break;
+ case'e':if(sscanf(m+1,"%d",&i)==1&&i>=0&&P_SAVED(i))pl->end(i);break;
+ case's':{const char*sp=m+1;char*e;i=(int)strtol(sp,&e,10);long w=strtol(e,&e,10);f=(float)w;if(*e=='.'){float d=.1f;for(e++;*e>='0'&&*e<='9';e++,d*=.1f)f+=(*e-'0')*d;}if(P_SAVED(i))pl->edit(i,f);break;} // locale-proof
+ case'n':if(sscanf(m+1,"%d %d",&i,&v)==2&&i>=0&&i<128&&v>0&&v<128){pl->push(i+128,v);pl->uiNote=i+128;}break;
+ case'f':if(sscanf(m+1,"%d",&i)==1&&i>=0&&i<128){pl->push(i+128,0);if(pl->uiNote==i+128)pl->uiNote=-1;}break;}}
 class Factory:public IPluginFactory2{public:
  tresult PLUGIN_API queryInterface(const TUID i,void**o)override{if(SAME(i,FUnknown)||SAME(i,IPluginFactory)||SAME(i,IPluginFactory2)){*o=this;return kResultOk;}*o=nullptr;return kNoInterface;}
  uint32 PLUGIN_API addRef()override{return 1;}uint32 PLUGIN_API release()override{return 1;}
  tresult PLUGIN_API getFactoryInfo(PFactoryInfo*i)override{if(!i)return kInvalidArgument;*i=PFactoryInfo("Slidewinder","","",PFactoryInfo::kUnicode);return kResultOk;}
  int32 PLUGIN_API countClasses()override{return 1;}
  tresult PLUGIN_API getClassInfo(int32 n,PClassInfo*i)override{if(n||!i)return kInvalidArgument;*i=PClassInfo(CID,PClassInfo::kManyInstances,kVstAudioEffectClass,"Slidewinder");return kResultOk;}
- tresult PLUGIN_API getClassInfo2(int32 n,PClassInfo2*i)override{if(n||!i)return kInvalidArgument;*i=PClassInfo2(CID,PClassInfo::kManyInstances,kVstAudioEffectClass,"Slidewinder",0,"Instrument|Sampler","Slidewinder","1.1.0",kVstVersionString);return kResultOk;}
+ tresult PLUGIN_API getClassInfo2(int32 n,PClassInfo2*i)override{if(n||!i)return kInvalidArgument;*i=PClassInfo2(CID,PClassInfo::kManyInstances,kVstAudioEffectClass,"Slidewinder",0,"Instrument|Sampler","Slidewinder","1.2.0",kVstVersionString);return kResultOk;}
  tresult PLUGIN_API createInstance(FIDString c,FIDString i,void**o)override{*o=nullptr;if(!c||memcmp(c,CID,16))return kNoInterface;auto*p=new Plug;tresult r=p->queryInterface(*(const TUID*)i,o);p->release();return r;}
 };
 static Factory FAC;
